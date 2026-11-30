@@ -4,45 +4,37 @@
 <h1>Backup-Regressionscheck · TEST</h1>
 <p>Isolierter, synthetischer Test. Liest und verändert <strong>keine</strong> App-Daten, keinen localStorage und keine privaten Gesundheitsdaten.</p>
 <button id="run">Prüfungen starten</button><ol id="results" aria-live="polite"></ol><p id="summary"></p>
-<p><small>Diese Tests prüfen die Import-Prüfregeln sowie einen simulierten Export-Import-Rundlauf und das Verhalten einer simulierten Speicheroperation. Sie führen <strong>nicht</strong> den Import in test/index.html aus. iPhone- und Offline-Tests bleiben separat erforderlich.</small></p>
+<p><small>Diese Tests laden die tatsächlichen Importfunktionen aus index.html als Text, ohne die App zu starten. Speicher, Bestätigung und Reload werden ausschließlich simuliert. iPhone- und Offline-Tests bleiben separat erforderlich.</small></p>
 <script>
 'use strict';
-const limit=10*1024*1024;
-function validateBackup(text,size){
- if(size>limit)throw Error('Sicherung ist zu groß (maximal 10 MB).');
- const x=JSON.parse(text);
- if(!x||x.app!=='EUTROKIN'||!x.data||typeof x.data!=='object'||Array.isArray(x.data)||!Array.isArray(x.data.weights)||!Array.isArray(x.data.foods)||!Array.isArray(x.data.trainings)||!x.data.profile||typeof x.data.profile!=='object'||Array.isArray(x.data.profile)||!x.data.settings||typeof x.data.settings!=='object'||Array.isArray(x.data.settings))throw Error('Ungültige Sicherung');
- return x.data;
-}
-function simulatedImport(text,size,confirmImport,store,current){
- const candidate=validateBackup(text,size);
- if(!confirmImport)return current;
- store.setItem('eutro-test-v1:eutrokin-v1',JSON.stringify(candidate));
- return candidate;
-}
-const sample=()=>({app:'EUTROKIN',version:2,data:{weights:[],foods:[],trainings:[],profile:{name:'SYNTHETISCH'},settings:{start:0,goal:0,date:''}}});
-const tests=[
- ['Gültige synthetische Sicherung',()=>!!validateBackup(JSON.stringify(sample()),100)],
- ['Beschädigtes JSON wird abgewiesen',()=>throws(()=>validateBackup('{',1))],
- ['Falsche App-Kennung wird abgewiesen',()=>{let x=sample();x.app='ANDERE';return throws(()=>validateBackup(JSON.stringify(x),100))}],
- ['Fehlende Pflichtliste wird abgewiesen',()=>{let x=sample();delete x.data.weights;return throws(()=>validateBackup(JSON.stringify(x),100))}],
- ['Datei über 10 MiB wird abgewiesen',()=>throws(()=>validateBackup(JSON.stringify(sample()),limit+1))],
- ['Abbruch erhält bisherigen Zustand',()=>{const old={keep:true};let calls=0;let got=simulatedImport(JSON.stringify(sample()),100,false,{setItem(){calls++}},old);return got===old&&calls===0}],
- ['Simulierter Speicherfehler erhält bisherigen Zustand',()=>{const old={keep:true};let state=old;try{state=simulatedImport(JSON.stringify(sample()),100,true,{setItem(){throw Error('QuotaExceededError')}},state)}catch(e){}return state===old}],
- ['Fehlendes Profil wird abgewiesen',()=>{let x=sample();delete x.data.profile;return throws(()=>validateBackup(JSON.stringify(x),100))}],
- ['Fehlende Einstellungen werden abgewiesen',()=>{let x=sample();delete x.data.settings;return throws(()=>validateBackup(JSON.stringify(x),100))}],
- ['Listen als Objekt werden abgewiesen',()=>{let x=sample();x.data.foods={};return throws(()=>validateBackup(JSON.stringify(x),100))}],
- ['Null als Datensatz wird abgewiesen',()=>{let x=sample();x.data=null;return throws(()=>validateBackup(JSON.stringify(x),100))}],
- ['Speicherfehler wird weitergegeben',()=>{let x=sample();return throws(()=>simulatedImport(JSON.stringify(x),100,true,{setItem(){throw Error('QuotaExceededError')}},{}))}],
- ['Export-Import-Rundlauf erhält Testdaten',()=>{const x=sample();x.data.weights=[{date:'2026-11-01',weight:80}];x.data.foods=[{name:'TEST'}];const got=validateBackup(JSON.stringify(x),new Blob([JSON.stringify(x)]).size);return JSON.stringify(got)===JSON.stringify(x.data)}],
- ['Export bleibt nachträglich unverändert',()=>{const x=sample();const backup=JSON.stringify(x);x.data.profile.name='GEÄNDERT';return JSON.parse(backup).data.profile.name==='SYNTHETISCH'}],
- ['Ungültige Sicherung schreibt nichts',()=>{let writes=0;const old={keep:true};let result=old;try{result=simulatedImport('{',1,true,{setItem(){writes++}},result)}catch(e){}return writes===0&&result===old}],
- ['Erfolgreicher Testschlüssel-Schreibvorgang',()=>{let key='',value='';let got=simulatedImport(JSON.stringify(sample()),100,true,{setItem(k,v){key=k;value=v}},{});return key==='eutro-test-v1:eutrokin-v1'&&JSON.parse(value).profile.name==='SYNTHETISCH'&&got.profile.name==='SYNTHETISCH'}]
-];
-function throws(fn){try{fn();return false}catch(e){return true}}
-document.getElementById('run').addEventListener('click',()=>{
- const list=document.getElementById('results');list.replaceChildren();let passed=0;
- for(const [name,fn] of tests){let ok=false;try{ok=!!fn()}catch(e){}if(ok)passed++;const li=document.createElement('li');li.className=ok?'ok':'bad';li.textContent=(ok?'BESTANDEN: ':'FEHLER: ')+name;list.append(li)}
- document.getElementById('summary').textContent=passed+' von '+tests.length+' Prüfungen bestanden.';
+const sample=()=>({app:'EUTROKIN',version:2,scope:'test',data:{weights:[{date:'2026-11-01',value:80}],foods:[{date:'2026-11-01',type:'Frühstück',text:'TEST',kcal:375}],trainings:[{date:'2026-11-01',title:'TEST',minutes:15}],profile:{name:'SYNTHETISCH'},settings:{start:80,goal:75,date:'2027-01-01'}}});
+const run=document.getElementById('run');
+run.addEventListener('click',async()=>{
+ run.disabled=true;const list=document.getElementById('results');list.replaceChildren();let passed=0,total=0;
+ const summary=document.getElementById('summary');summary.textContent='Quellcode wird geladen …';
+ async function test(name,fn){total++;let ok=false;try{ok=!!(await fn())}catch(e){}if(ok)passed++;const li=document.createElement('li');li.className=ok?'ok':'bad';li.textContent=(ok?'BESTANDEN: ':'FEHLER: ')+name;list.append(li)}
+ try{
+ const res=await fetch('./index.html',{cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);const src=await res.text();
+ function section(a,b){const i=src.indexOf(a),j=src.indexOf(b,i);if(i<0||j<=i)throw Error('Importfunktion nicht gefunden: '+a);return src.slice(i,j)}
+ const code=section('function validISODate(', 'function save()')+section('function safeLocalPhoto(', 'function exportData()')+section('async function importData(', "\n$('profileName').value=");
+ // Execute only the selected functions, with in-memory dependencies. Never initialize the app.
+ const factory=new Function('eutroTestStorage','KEY','confirm','location','notify','db',code+';return {importData,getState:()=>db};');
+ async function attempt(x,{accept=true,fail=false,size=null,raw=false}={}){
+ let writes=0,reloads=0,confirmations=0,errors=[],stored=null,key=null;const old={sentinel:true};
+ const f=factory({setItem(k,v){writes++;if(fail)throw Error('QuotaExceededError');key=k;stored=JSON.parse(v)}},'SYNTHETIC_ONLY',()=>{confirmations++;return accept},{reload(){reloads++}},m=>errors.push(m),old);
+ const t=raw?x:JSON.stringify(x);const target={files:[{size:size??new Blob([t]).size,text:async()=>t}],value:'selected'};
+ await f.importData({target});return {writes,reloads,confirmations,errors,stored,key,unchanged:f.getState()===old,cleared:target.value===''};
+ }
+ const reject=async(x,o)=>{const r=await attempt(x,o);return r.writes===0&&r.reloads===0&&r.confirmations===0&&r.unchanged&&r.errors.length===1&&r.cleared};
+ await test('Synthetischer Restore mit echten Importfunktionen',async()=>{const r=await attempt(sample());return r.writes===1&&r.reloads===1&&r.key==='SYNTHETIC_ONLY'&&r.stored.weights[0].value===80&&r.stored.foods[0].kcal===375&&r.stored.trainings[0].minutes===15&&r.cleared});
+ await test('Abbruch ohne Schreibzugriff',async()=>{const r=await attempt(sample(),{accept:false});return r.confirmations===1&&r.writes===0&&r.reloads===0&&r.unchanged&&r.cleared});
+ await test('Speicherfehler ohne Zustandswechsel',async()=>{const r=await attempt(sample(),{fail:true});return r.writes===1&&r.reloads===0&&r.unchanged&&r.errors.length===1&&r.cleared});
+ await test('Beschädigtes JSON',()=>reject('{',{raw:true}));
+ await test('Datei über 10 MiB',()=>reject(sample(),{size:10*1024*1024+1}));
+ for(const [name,mutate] of [
+ ['Falsche App',x=>x.app='OTHER'],['Falsche Version',x=>x.version=999],['Produktionsscope',x=>x.scope='production'],['Fehlende Liste',x=>delete x.data.weights],['Ungültiges Datum',x=>x.data.weights[0].date='2026-02-30'],['Ungültiges Gewicht',x=>x.data.weights[0].value=-1],['Ungültige Kalorien',x=>x.data.foods[0].kcal=-1],['Ungültige Mahlzeit',x=>x.data.foods[0].type='OTHER'],['Ungültige Trainingsdauer',x=>x.data.trainings[0].minutes=0],['Externe Bildquelle',x=>x.data.profile.avatar='https://example.invalid/photo'],['Ungültiges Ziel',x=>x.data.settings.goal=999],['Ungültiges Theme',x=>x.data.appearance={theme:'OTHER',accent:'lime'}]
+ ])await test(name,()=>{const x=sample();mutate(x);return reject(x)});
+ summary.textContent=passed+' von '+total+' Prüfungen bestanden.';
+ }catch(e){summary.textContent='Test nicht ausführbar: '+e.message}finally{run.disabled=false}
 });
 </script></body></html>
