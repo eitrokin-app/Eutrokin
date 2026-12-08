@@ -16,3 +16,6 @@ Die Roadmap RELEASE_SPRINT_2026-12-01.md bleibt verbindlich. Keine Produktionsfr
 
 Quellstand: https://github.com/eitrokin-app/Eutrokin/blob/24a1f8e546896e8a973341c995d64dbac5bfd8a0/test/index.html
 Vorgesehene Test-URL: https://eitrokin-app.github.io/Eutrokin/test/ — HTTP-Abruf in diesem Durchlauf nicht verifizierbar. Noch kein gebündelter iPhone-Test angefordert.
+
+## 08.12.2026 – Wiederaufnahme
+- Commit 4cb07034cbbb6bd02c27f233ed78118b107ca6f2: sechs Pfadkorrekturen in vier schematischen Übungen (Rückwärts-Ausfallschritt, Clamshell, Kindhaltung, Liegestütz). Keine anatomische Freigabe. Alle sieben Inline-Skripte mit JS-Parser geprüft; 23 sprintFigure-Schlüssel auf zwei SVGs und Warnhinweis geprüft; sechs Calisthenics-Einträge auf Textalternative geprüft. Quellcode nach Commit vollständig zurückgelesen und identisch. Keine visuelle Browser-/iPhone-Prüfung, keine Produktion geändert.
