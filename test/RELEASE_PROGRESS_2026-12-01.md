@@ -19,3 +19,5 @@ Vorgesehene Test-URL: https://eitrokin-app.github.io/Eutrokin/test/ — HTTP-Abr
 
 ## 08.12.2026 – Wiederaufnahme
 - Commit 4cb07034cbbb6bd02c27f233ed78118b107ca6f2: sechs Pfadkorrekturen in vier schematischen Übungen (Rückwärts-Ausfallschritt, Clamshell, Kindhaltung, Liegestütz). Keine anatomische Freigabe. Alle sieben Inline-Skripte mit JS-Parser geprüft; 23 sprintFigure-Schlüssel auf zwei SVGs und Warnhinweis geprüft; sechs Calisthenics-Einträge auf Textalternative geprüft. Quellcode nach Commit vollständig zurückgelesen und identisch. Keine visuelle Browser-/iPhone-Prüfung, keine Produktion geändert.
+
+- 08.12.2026, zweiter Durchlauf: c0ea970b652644311ac90009bff53b0b278cb005: vier schematische Posen (Wadenheben, Glute Bridge, Einbeinstand, Schulterheben) angepasst; SVG-Hilfslinien ohne unbeabsichtigte Flächenfüllung. 7 Inline-Skripte syntaktisch geprüft, 23 sprintFigure-Ausgaben auf zwei SVGs, Warnhinweis und ungefüllte Hilfslinien geprüft; index.html identisch zurückgelesen. Keine visuelle oder anatomische Abnahme.
